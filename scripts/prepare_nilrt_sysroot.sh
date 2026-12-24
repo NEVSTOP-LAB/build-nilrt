@@ -20,7 +20,6 @@ if [[ "${actual_checksum%% *}" != 57eb8bc613cad9b34fc377860ee472999a92b7fd1d76bc
   printf 'SDK archive failed SHA-256 verification: %s\n' "$archive" >&2
   exit 1
 fi
-printf 'Verified original SDK archive: %s bytes\n' "$(stat -c %s -- "$archive")" >&2
 
 members="$workdir/nilrt-2017-members"
 tar --force-local -tjf "$archive" > "$members"
