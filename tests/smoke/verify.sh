@@ -8,15 +8,8 @@ runtime="$(dirname "$3")/cxx-runtime"
 c="$build/libnilrt_smoke_c.so"
 cpp="$build/libnilrt_smoke_cpp.so"
 
-for lib in "$c" "$cpp"; do
-  header="$(readelf -h "$lib")"
-  grep -E 'Class: +ELF64$' <<< "$header"
-  grep -E 'Type: +DYN ' <<< "$header"
-  grep -E 'Machine: +Advanced Micro Devices X86-64$' <<< "$header"
-done
 grep -Fx "$sysroot/lib/libc.so.6" "$build/link.log"
 grep -Fx "$runtime/libstdc++.so" "$build/link.log"
-bash scripts/check_linux_glibc.sh 2.17 "$c" "$cpp"
 bash scripts/check_linux_runtime_deps.sh "$c"
 readelf -d "$cpp" | grep -E '\(NEEDED\).*\[libstdc\+\+\.so\.6\]'
 

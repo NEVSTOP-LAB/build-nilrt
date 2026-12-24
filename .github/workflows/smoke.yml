@@ -14,6 +14,16 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - name: Reject a corrupt local SDK archive before extraction
+        shell: bash
+        run: |
+          archive="$RUNNER_TEMP/invalid SDK.tar.bz2"
+          printf 'invalid\n' > "$archive"
+          if bash scripts/prepare_nilrt_sysroot.sh "$RUNNER_TEMP" "$archive" >"$RUNNER_TEMP/archive.log" 2>&1; then
+            echo 'Unexpectedly accepted a corrupt SDK archive.' >&2
+            exit 1
+          fi
+          grep -F 'failed SHA-256 verification' "$RUNNER_TEMP/archive.log"
       - uses: ./setup
         id: nilrt
       - name: Build and verify C and C++ shared libraries
@@ -21,11 +31,36 @@ jobs:
         env:
           NILRT_SYSROOT: ${{ steps.nilrt.outputs.sysroot }}
           NILRT_TOOLCHAIN: ${{ steps.nilrt.outputs.toolchain-file }}
+          NILRT_PKG_CONFIG: ${{ steps.nilrt.outputs.pkg-config }}
         run: |
+          mkdir -p "$NILRT_SYSROOT/usr/lib/pkgconfig" "$NILRT_SYSROOT/usr/include/nilrt-probe"
+          mkdir -p "$RUNNER_TEMP/host-pc"
+          printf '#define NILRT_PROBE_RESULT 0\n' > "$NILRT_SYSROOT/usr/include/nilrt-probe/nilrt_probe.h"
+          printf '%s\n' 'Name: target probe' 'Description: Target-only test fixture' 'Version: 1' \
+            'Cflags: -I/usr/include/nilrt-probe' > "$NILRT_SYSROOT/usr/lib/pkgconfig/nilrt-target-probe.pc"
+          printf '%s\n' 'Name: host probe' 'Description: Host-only test fixture' 'Version: 1' \
+            > "$RUNNER_TEMP/host-pc/nilrt-host-probe.pc"
+          export PKG_CONFIG_PATH="$RUNNER_TEMP/host-pc"
+          test "$("$NILRT_PKG_CONFIG" --modversion nilrt-target-probe)" = 1
           cmake -S tests/smoke -B build/probe -G Ninja \
             -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$NILRT_TOOLCHAIN"
           cmake --build build/probe --verbose | tee build/probe/link.log
           bash tests/smoke/verify.sh build/probe "$NILRT_SYSROOT" "$NILRT_TOOLCHAIN"
+      - uses: ./verify
+        with:
+          libraries: |
+            build/probe/libnilrt_smoke_c.so
+            build/probe/libnilrt_smoke_cpp.so
+      - name: Reject a library linked to a newer host glibc
+        shell: bash
+        run: |
+          printf '#define _GNU_SOURCE\n#include <unistd.h>\nint probe(void) { return close_range(3, 5, 0); }\n' |
+            gcc -x c -shared -fPIC -o "$RUNNER_TEMP/host probe.so" -
+          if bash verify/check.sh "$RUNNER_TEMP/host probe.so" >"$RUNNER_TEMP/abi.log" 2>&1; then
+            echo 'Unexpectedly accepted a library linked to the host glibc.' >&2
+            exit 1
+          fi
+          grep -E 'GLIBC_[0-9.]+ exceeds GLIBC_2\.17' "$RUNNER_TEMP/abi.log"
 
   setup-consumers:
     runs-on: ubuntu-24.04
@@ -67,13 +102,18 @@ jobs:
           # 调用方只安装了 SONAME 符号链接；验证包需要实际的目标库文件。
           cp --remove-destination -L "$RUNNER_TEMP/nilrt-massdata/linux64/libcsm_massdata.x64.so.1" \
             "$RUNNER_TEMP/nilrt-arguments/lib/libcsm_massdata.x64.so.1"
+          printf 'NILRT_CONSUMER_PACKAGE=%s/nilrt-arguments\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: ./verify
+        with:
+          libraries: |
+            ${{ env.NILRT_CONSUMER_PACKAGE }}/lib/libcsm_massdata.x64.so.1
+            ${{ env.NILRT_CONSUMER_PACKAGE }}/lib/libcsm_arguments.x64.so.0
       - name: Verify the installed consumer libraries on glibc 2.17
         shell: bash
         run: |
           package="$RUNNER_TEMP/nilrt-arguments"
           massdata="$package/lib/libcsm_massdata.x64.so.1"
           arguments="$package/lib/libcsm_arguments.x64.so.0"
-          bash scripts/check_linux_glibc.sh 2.17 "$massdata" "$arguments"
           bash scripts/check_linux_runtime_deps.sh "$massdata"
           readelf -d "$arguments" | grep -E '\(NEEDED\).*\[libcsm_massdata\.x64\.so\.1\]'
           docker run --rm -v "$package:/candidate:ro" \

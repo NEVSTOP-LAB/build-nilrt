@@ -1,0 +1,25 @@
+name: Verify NILRT x64 libraries
+description: Check shared libraries against the NI 2017 SDK x64 ELF and symbol-version baseline
+
+inputs:
+  libraries:
+    description: Shared-library paths, one per line, relative to the workspace or absolute
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Check the target ABI of the libraries
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        NILRT_VERIFY_PATH: ${{ github.action_path }}
+        NILRT_LIBRARIES: ${{ inputs.libraries }}
+      run: |
+        libraries=()
+        while IFS= read -r library; do
+          if [[ -n "$library" ]]; then
+            libraries+=("$library")
+          fi
+        done <<< "$NILRT_LIBRARIES"
+        bash "$NILRT_VERIFY_PATH/check.sh" "${libraries[@]}"
