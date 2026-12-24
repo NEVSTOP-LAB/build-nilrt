@@ -1,0 +1,36 @@
+name: NILRT smoke test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: NEVSTOP-LAB/CSM-MassData-Parameter-Support
+          ref: b63e2dbbe502ccedaf09bf2c0be20d44a80f4d07
+          path: massdata
+          persist-credentials: false
+      - uses: ./
+        with:
+          source-directory: massdata/core
+      - name: Verify the output layout
+        shell: bash
+        run: |
+          test -s package/include/csm_massdata.h
+          test -s package/nilinuxrt64/libcsm_massdata.x64.so
+          cmp package/nilinuxrt64/libcsm_massdata.x64.so{,.1}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nilrt-smoke
+          path: package/
+          if-no-files-found: error
