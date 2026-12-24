@@ -40,6 +40,8 @@ jobs:
 - C++ 使用宿主机 G++，链接优先选用 SDK 的 `libstdc++.so.6` 和 `libgcc_s.so.1`，**不是**把 Ubuntu 的运行库视为旧目标可用。工具链默认设置 `_GLIBCXX_USE_CXX11_ABI=0`，因为 SDK 运行库没有新版 `std::string` ABI；这不限制 C++ 语言标准。跨库传递 C++ 类型时，相关对象必须使用相同 ABI。宿主机头文件提供的 API 不一定能在旧运行库上链接或运行。应检查产物的 `GLIBCXX_*`、`CXXABI_*` 等需求；不需要保留未解析符号的共享库可用 `-Wl,-z,defs` 提前发现链接错误。不要用宿主机 `ldd` 的成功代替目标验证。
 - 本仓库 CI 用 `std::string` 和 C++ 异常实际构建并运行探针，记录所需的 `GLIBCXX_*`、`CXXABI_*` 以及 SDK 各自提供的最高版本；在 glibc 2.17 容器里验证实际加载的是 SDK 的 C++ 运行库。CI 还固定提交检出 CSM MassData 和 CSM C-Arguments，用本次构建的目标 MassData 库链接 C-Arguments，并在同基线容器验证加载。容器检查不等同于 NI Linux Real-Time：发布前仍须在支持的真机镜像上验证加载、运行时版本和实际行为。
 
+在 Ubuntu 24.04 的 CI 中，C 和 C++ 探针的最高 glibc 符号需求分别为 `GLIBC_2.17` 和 `GLIBC_2.14`。该 C++ 探针需要 `GLIBCXX_3.4`、`GLIBCXX_3.4.20` 和 `CXXABI_1.3`；SDK 提供的最高版本分别是 `GLIBCXX_3.4.20` 和 `CXXABI_1.3.8`。这些是探针的实测结果，不是其他 C++ 项目的兼容性保证。
+
 ## 兼容入口：根 Action
 
 根 Action 仍专用于 [CSM MassData](https://github.com/NEVSTOP-LAB/CSM-MassData-Parameter-Support)，需要其 CMake 安装布局和 C ABI。在 Ubuntu 24.04 x64 runner 上先检出 MassData 源码，再调用：
