@@ -1,0 +1,20 @@
+name: Set up NILRT x64
+description: Prepare the verified 2017 NILRT x64 sysroot and a CMake toolchain file
+
+outputs:
+  sysroot:
+    description: Absolute path to the verified target sysroot
+    value: ${{ steps.prepare.outputs.sysroot }}
+  toolchain-file:
+    description: Absolute path to pass as CMAKE_TOOLCHAIN_FILE
+    value: ${{ steps.prepare.outputs.toolchain-file }}
+
+runs:
+  using: composite
+  steps:
+    - name: Prepare NILRT x64 sysroot and toolchain
+      id: prepare
+      shell: bash
+      env:
+        NILRT_SETUP_PATH: ${{ github.action_path }}
+      run: bash "$NILRT_SETUP_PATH/setup.sh"

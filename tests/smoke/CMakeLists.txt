@@ -1,0 +1,10 @@
+cmake_minimum_required(VERSION 3.16)
+project(nilrt_smoke LANGUAGES C CXX)
+
+add_library(nilrt_smoke_c SHARED smoke.c)
+add_library(nilrt_smoke_cpp SHARED smoke.cpp)
+set_target_properties(nilrt_smoke_c PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED YES)
+set_target_properties(nilrt_smoke_cpp PROPERTIES CXX_STANDARD 11 CXX_STANDARD_REQUIRED YES)
+foreach(target nilrt_smoke_c nilrt_smoke_cpp)
+  target_link_options(${target} PRIVATE -Wl,-t,-z,defs)
+endforeach()
