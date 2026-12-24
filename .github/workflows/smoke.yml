@@ -90,6 +90,9 @@ jobs:
             -DCSM_ARGUMENTS_MASSDATA_DIR="$RUNNER_TEMP/nilrt-massdata"
           cmake --build build/arguments --parallel
           cmake --install build/arguments --prefix "$RUNNER_TEMP/nilrt-arguments"
+          # 调用方只安装了 SONAME 符号链接；验证包需要实际的目标库文件。
+          cp --remove-destination -L "$RUNNER_TEMP/nilrt-massdata/linux64/libcsm_massdata.x64.so.1" \
+            "$RUNNER_TEMP/nilrt-arguments/lib/libcsm_massdata.x64.so.1"
       - name: Verify the installed consumer libraries on glibc 2.17
         shell: bash
         run: |

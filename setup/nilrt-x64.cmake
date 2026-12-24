@@ -6,7 +6,9 @@ set(CMAKE_CXX_COMPILER /usr/bin/g++)
 
 # 让 GCC 优先使用目标启动对象，C++ 优先链接 SDK 中的运行库。
 set(CMAKE_C_FLAGS_INIT "-B\"${CMAKE_SYSROOT}/usr/lib/\"")
-set(CMAKE_CXX_FLAGS_INIT "${CMAKE_C_FLAGS_INIT} -L\"${CMAKE_CURRENT_LIST_DIR}/cxx-runtime\"")
+# 2017 SDK 的 libstdc++ 不提供 GCC 5 引入的新版 std::string ABI。
+set(CMAKE_CXX_FLAGS_INIT
+  "${CMAKE_C_FLAGS_INIT} -L\"${CMAKE_CURRENT_LIST_DIR}/cxx-runtime\" -D_GLIBCXX_USE_CXX11_ABI=0")
 
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
 set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)

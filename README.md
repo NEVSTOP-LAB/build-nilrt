@@ -37,7 +37,7 @@ jobs:
 ### ABI 和验证范围
 
 - glibc 目标基线是 **2.17**。工具链优先使用目标启动对象，并限制 CMake 在目标 sysroot 中查找库、头文件和包；宿主机程序仍在宿主机上查找。发布前应检查每个产物及其依赖的 ELF 架构、动态依赖和最高 `GLIBC_*` 需求。
-- C++ 使用宿主机 G++，链接优先选用 SDK 的 `libstdc++.so.6` 和 `libgcc_s.so.1`，**不是**把 Ubuntu 的运行库视为旧目标可用。宿主编译器和 C++ 头文件支持的 API 不一定能在旧运行库上链接或运行。检查产物的 `GLIBCXX_*`、`CXXABI_*` 等需求，确保目标设备提供对应的版本和符号；不要用宿主机 `ldd` 的成功代替目标验证。
+- C++ 使用宿主机 G++，链接优先选用 SDK 的 `libstdc++.so.6` 和 `libgcc_s.so.1`，**不是**把 Ubuntu 的运行库视为旧目标可用。工具链默认设置 `_GLIBCXX_USE_CXX11_ABI=0`，因为 SDK 运行库没有新版 `std::string` ABI；这不限制 C++ 语言标准。跨库传递 C++ 类型时，相关对象必须使用相同 ABI。宿主机头文件提供的 API 不一定能在旧运行库上链接或运行。应检查产物的 `GLIBCXX_*`、`CXXABI_*` 等需求；不需要保留未解析符号的共享库可用 `-Wl,-z,defs` 提前发现链接错误。不要用宿主机 `ldd` 的成功代替目标验证。
 - 本仓库 CI 用 `std::string` 和 C++ 异常实际构建并运行探针，记录所需的 `GLIBCXX_*`、`CXXABI_*` 以及 SDK 各自提供的最高版本；在 glibc 2.17 容器里验证实际加载的是 SDK 的 C++ 运行库。CI 还固定提交检出 CSM MassData 和 CSM C-Arguments，用本次构建的目标 MassData 库链接 C-Arguments，并在同基线容器验证加载。容器检查不等同于 NI Linux Real-Time：发布前仍须在支持的真机镜像上验证加载、运行时版本和实际行为。
 
 ## 兼容入口：根 Action
