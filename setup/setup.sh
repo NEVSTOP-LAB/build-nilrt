@@ -11,7 +11,7 @@ setup_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 workdir="$(mktemp -d "${RUNNER_TEMP:?RUNNER_TEMP is required}/nilrt-2017.XXXXXXXX")"
 trap 'rm -rf -- "$workdir"' EXIT
 
-sysroot="$(bash "$setup_dir/../scripts/prepare_nilrt_sysroot.sh" "$workdir")"
+sysroot="$(bash "$setup_dir/../scripts/prepare_nilrt_sysroot.sh" "$workdir" "${NILRT_SDK_ARCHIVE:-}")"
 crt_dir="$sysroot/usr/lib"
 if [[ ! -f "$crt_dir/crti.o" || ! -f "$sysroot/lib/libc.so.6" ]]; then
   echo 'The NILRT sysroot is missing crti.o or libc.so.6.' >&2
@@ -49,5 +49,8 @@ done
 ln -s "$sysroot" "$workdir/sysroot"
 toolchain_file="$workdir/nilrt-x64.cmake"
 cp "$setup_dir/nilrt-x64.cmake" "$toolchain_file"
-printf 'sysroot=%s\ntoolchain-file=%s\n' "$sysroot" "$toolchain_file" >> "${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"
+pkg_config="$workdir/nilrt-pkg-config"
+install -m 755 "$setup_dir/nilrt-pkg-config.sh" "$pkg_config"
+printf 'sysroot=%s\ntoolchain-file=%s\npkg-config=%s\n' "$sysroot" "$toolchain_file" "$pkg_config" \
+  >> "${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"
 trap - EXIT

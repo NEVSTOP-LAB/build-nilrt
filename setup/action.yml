@@ -1,13 +1,24 @@
 name: Set up NILRT x64
 description: Prepare the verified 2017 NILRT x64 sysroot and a CMake toolchain file
 
+inputs:
+  sdk-archive:
+    description: Optional path to an existing NI 2017 SDK archive; the same pinned checksum is required
+    required: false
+
 outputs:
+  sdk-id:
+    description: Identifier of the verified SDK profile
+    value: nilrt-2017-x64
   sysroot:
     description: Absolute path to the verified target sysroot
     value: ${{ steps.prepare.outputs.sysroot }}
   toolchain-file:
     description: Absolute path to pass as CMAKE_TOOLCHAIN_FILE
     value: ${{ steps.prepare.outputs.toolchain-file }}
+  pkg-config:
+    description: Absolute path to a pkg-config wrapper that looks up only target packages
+    value: ${{ steps.prepare.outputs.pkg-config }}
 
 runs:
   using: composite
@@ -15,6 +26,8 @@ runs:
     - name: Prepare NILRT x64 sysroot and toolchain
       id: prepare
       shell: bash
+      working-directory: ${{ github.workspace }}
       env:
         NILRT_SETUP_PATH: ${{ github.action_path }}
+        NILRT_SDK_ARCHIVE: ${{ inputs.sdk-archive }}
       run: bash "$NILRT_SETUP_PATH/setup.sh"

@@ -1,7 +1,15 @@
 cmake_minimum_required(VERSION 3.16)
 project(nilrt_smoke LANGUAGES C CXX)
 
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(TARGET_PROBE REQUIRED IMPORTED_TARGET nilrt-target-probe=1)
+pkg_check_modules(HOST_PROBE QUIET nilrt-host-probe)
+if(HOST_PROBE_FOUND)
+  message(FATAL_ERROR "Host pkg-config package leaked into the NILRT build")
+endif()
+
 add_library(nilrt_smoke_c SHARED smoke.c)
+target_link_libraries(nilrt_smoke_c PRIVATE PkgConfig::TARGET_PROBE)
 add_library(nilrt_smoke_cpp SHARED smoke.cpp)
 set_target_properties(nilrt_smoke_c PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED YES)
 set_target_properties(nilrt_smoke_cpp PROPERTIES CXX_STANDARD 11 CXX_STANDARD_REQUIRED YES)
