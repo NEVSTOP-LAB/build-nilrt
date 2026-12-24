@@ -27,16 +27,21 @@ done
 # 将 SDK 运行库的 SONAME 和链接名放在同一目录，不修改 sysroot。
 mkdir "$workdir/cxx-runtime"
 for soname in libstdc++.so.6 libgcc_s.so.1; do
-  mapfile -t libraries < <(find "$sysroot" -name "$soname")
-  if [[ ${#libraries[@]} != 1 ]]; then
-    echo "Expected exactly one $soname in the NILRT sysroot." >&2
+  # 只从目标动态加载器的标准目录选库，排除 SDK 内其他副本。
+  candidate="$sysroot/lib/$soname"
+  if [[ ! -e "$candidate" ]]; then
+    candidate="$sysroot/usr/lib/$soname"
+  fi
+  if [[ ! -f "$candidate" ]]; then
+    echo "Missing $soname in the NILRT sysroot's lib and usr/lib directories." >&2
     exit 1
   fi
-  library="$(realpath -e "${libraries[0]}")"
+  library="$(realpath -e "$candidate")"
   if [[ "$library" != "$sysroot/"* || ! -f "$library" ]]; then
     echo "Invalid $soname in the NILRT sysroot: $library" >&2
     exit 1
   fi
+  printf 'NILRT runtime: %s -> %s\n' "$soname" "${library#"$sysroot/"}"
   ln -s "$library" "$workdir/cxx-runtime/$soname"
   ln -s "$soname" "$workdir/cxx-runtime/${soname%.*}"
 done
