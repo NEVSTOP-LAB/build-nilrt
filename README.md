@@ -64,9 +64,3 @@ jobs:
 - 本仓库 CI 用 `std::string` 和 C++ 异常实际构建并运行探针，记录所需的 `GLIBCXX_*`、`CXXABI_*` 以及 SDK 各自提供的最高版本；在 glibc 2.17 容器里验证实际加载的是 SDK 的 C++ 运行库。CI 还固定提交检出 CSM MassData 和 CSM C-Arguments，用本次构建的目标 MassData 库链接 C-Arguments，并在同基线容器验证加载。容器检查不等同于 NI Linux Real-Time：发布前仍须在支持的真机镜像上验证加载、运行时版本和实际行为。
 
 在 Ubuntu 24.04 的 CI 中，C 和 C++ 探针的最高 glibc 符号需求分别为 `GLIBC_2.17` 和 `GLIBC_2.14`。该 C++ 探针需要 `GLIBCXX_3.4`、`GLIBCXX_3.4.20` 和 `CXXABI_1.3`；SDK 提供的最高版本分别是 `GLIBCXX_3.4.20` 和 `CXXABI_1.3.8`。这些是探针的实测结果，不是其他 C++ 项目的兼容性保证。
-
-## 从 v1 迁移
-
-v2 移除了根 Action，不支持 `NEVSTOP-LAB/build-nilrt@v2`。旧工作流继续引用 `@v1` 或 `@v1.0.0` 时不受影响。
-
-[CSM MassData](https://github.com/NEVSTOP-LAB/CSM-MassData-Parameter-Support) 迁移时，改用上面的 `setup@v2`，将示例中的 `cmake -S .` 改为 `cmake -S core`，并按项目需要自行检查、打包和上传产物。`setup` 不接收 `source-directory`，也不再生成旧版 `package/` 布局。
