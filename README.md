@@ -1,10 +1,10 @@
-# Build NILRT x64
+# 构建 NI Linux Real-Time x64 库
 
-Build and verify the CSM MassData shared library for NI Linux Real-Time x64 (NILRT). This composite action uses Ubuntu GCC and the target sysroot from the 2017 SDK. It verifies the SDK download against a pinned SHA-256, checks the ELF file and its dependencies, and loads it in a glibc 2.17 container. The SDK is downloaded at build time and is not included in this repository.
+本仓库提供两个 GitHub Actions 入口。`setup` 提供通用的 C/C++ 构建工具链；根 Action 保留 CSM MassData 的专用构建和打包流程。二者都使用 Ubuntu 的 GCC 和 NI 2017 SDK 的 x64 目标 sysroot，在解包前校验下载文件的固定 SHA-256。SDK 不随仓库分发。
 
-## Usage
+## 通用 C/C++ 入口：`setup`
 
-Run on an Ubuntu 24.04 x64 runner with GCC, CMake, Ninja, binutils, curl, GNU tar, and Docker. Check out the MassData source before invoking the action:
+使用 Ubuntu 24.04 x64 runner，需有 `gcc`、`g++`、`curl`、GNU `tar`、`bzip2` 和 `sha256sum`。下面的构建示例还使用 CMake 和 Ninja。请把 `<commit-sha>` 替换为已包含 `setup` 的完整提交 SHA；`v1` 和 `v1.0.0` 不包含 `setup`。
 
 ```yaml
 jobs:
@@ -14,13 +14,40 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
-      - uses: NEVSTOP-LAB/build-nilrt@v1
-        with:
-          source-directory: core
+      - uses: NEVSTOP-LAB/build-nilrt/setup@<commit-sha>
+        id: nilrt
+      - name: 构建并安装项目库
+        shell: bash
+        env:
+          NILRT_TOOLCHAIN: ${{ steps.nilrt.outputs.toolchain-file }}
+        run: |
+          cmake -S . -B build/nilrt -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$NILRT_TOOLCHAIN" -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/nilrt --parallel
+          cmake --install build/nilrt --prefix "$PWD/stage/nilrt"
 ```
 
-`source-directory` is relative to the caller workspace and defaults to `core`. The source must follow the [CSM MassData](https://github.com/NEVSTOP-LAB/CSM-MassData-Parameter-Support) CMake install layout and C ABI. This is not a general-purpose NILRT SDK installer or CMake action.
+| 输出 | 含义 |
+|---|---|
+| `sysroot` | 已校验并解包的 NI 2017 SDK x64 目标 sysroot 绝对路径 |
+| `toolchain-file` | 传给 `CMAKE_TOOLCHAIN_FILE` 的绝对路径 |
 
-The action writes the two shared-library names to `package/nilinuxrt64/` and the public header to `package/include/`. It does not upload those files or push to Git. The calling workflow controls publication. Container checks do not replace validation on real NILRT hardware.
+`setup` 没有项目级输入，不构建或发布任何产物。两个路径在同一个 job 内有效；初次配置时应使用新的构建目录，不要复用宿主机的 CMake 缓存。调用方自行指定构建目标、依赖、安装路径、产物检查和上传步骤。如果项目使用 `pkg-config`，也需自行将它指向目标依赖，而不是 Ubuntu 的 `.pc` 文件。
 
-Use the full release commit SHA instead of `v1` if you need an immutable reference.
+### ABI 和验证范围
+
+- glibc 目标基线是 **2.17**。工具链优先使用目标启动对象，并限制 CMake 在目标 sysroot 中查找库、头文件和包；宿主机程序仍在宿主机上查找。发布前应检查每个产物及其依赖的 ELF 架构、动态依赖和最高 `GLIBC_*` 需求。
+- C++ 使用宿主机 G++，链接优先选用 SDK 的 `libstdc++.so.6` 和 `libgcc_s.so.1`，**不是**把 Ubuntu 的运行库视为旧目标可用。宿主编译器和 C++ 头文件支持的 API 不一定能在旧运行库上链接或运行。检查产物的 `GLIBCXX_*`、`CXXABI_*` 等需求，确保目标设备提供对应的版本和符号；不要用宿主机 `ldd` 的成功代替目标验证。
+- 本仓库 CI 用 `std::string` 和 C++ 异常实际构建并运行探针，记录所需的 `GLIBCXX_*`、`CXXABI_*` 以及 SDK 各自提供的最高版本；在 glibc 2.17 容器里验证实际加载的是 SDK 的 C++ 运行库。CI 还固定提交检出 CSM MassData 和 CSM C-Arguments，用本次构建的目标 MassData 库链接 C-Arguments，并在同基线容器验证加载。容器检查不等同于 NI Linux Real-Time：发布前仍须在支持的真机镜像上验证加载、运行时版本和实际行为。
+
+## 兼容入口：根 Action
+
+根 Action 仍专用于 [CSM MassData](https://github.com/NEVSTOP-LAB/CSM-MassData-Parameter-Support)，需要其 CMake 安装布局和 C ABI。在 Ubuntu 24.04 x64 runner 上先检出 MassData 源码，再调用：
+
+```yaml
+- uses: NEVSTOP-LAB/build-nilrt@v1
+  with:
+    source-directory: core
+```
+
+`source-directory` 相对于调用方工作区，默认为 `core`。根 Action 还需要 CMake、Ninja、binutils 和 Docker，并生成 `package/nilinuxrt64/` 下的两个共享库文件名和 `package/include/` 下的公开头文件；不会上传文件或推送到 Git。若需要不可变引用，使用对应发布提交的完整 SHA。

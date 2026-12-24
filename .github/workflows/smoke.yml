@@ -34,3 +34,81 @@ jobs:
           name: nilrt-smoke
           path: package/
           if-no-files-found: error
+
+  setup-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./setup
+        id: nilrt
+      - name: Build and verify C and C++ shared libraries
+        shell: bash
+        env:
+          NILRT_SYSROOT: ${{ steps.nilrt.outputs.sysroot }}
+          NILRT_TOOLCHAIN: ${{ steps.nilrt.outputs.toolchain-file }}
+        run: |
+          cmake -S tests/smoke -B build/probe -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$NILRT_TOOLCHAIN"
+          cmake --build build/probe --verbose | tee build/probe/link.log
+          bash tests/smoke/verify.sh build/probe "$NILRT_SYSROOT" "$NILRT_TOOLCHAIN"
+
+  setup-consumers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: NEVSTOP-LAB/CSM-MassData-Parameter-Support
+          ref: b63e2dbbe502ccedaf09bf2c0be20d44a80f4d07
+          path: massdata
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: NEVSTOP-LAB/CSM-C-Arguments
+          ref: e20ee74f13bb9caedb26801ec6e3f97871b9cc53
+          path: arguments
+          persist-credentials: false
+      - uses: ./setup
+        id: nilrt
+      - name: Build both consumers against the same NILRT sysroot
+        shell: bash
+        env:
+          NILRT_TOOLCHAIN: ${{ steps.nilrt.outputs.toolchain-file }}
+        run: |
+          cmake -S massdata/core -B build/massdata -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$NILRT_TOOLCHAIN" -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=OFF -DCSM_BUILD_FEATURE_EXAMPLE=OFF
+          cmake --build build/massdata --parallel
+          cmake --install build/massdata --prefix "$RUNNER_TEMP/nilrt-massdata"
+
+          # 用本次构建的目标库替代 C-Arguments 默认的预编译依赖。
+          cmake -S arguments -B build/arguments -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$NILRT_TOOLCHAIN" -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=OFF -DCMAKE_INSTALL_LIBDIR=lib \
+            -DCSM_ARGUMENTS_MASSDATA_DIR="$RUNNER_TEMP/nilrt-massdata"
+          cmake --build build/arguments --parallel
+          cmake --install build/arguments --prefix "$RUNNER_TEMP/nilrt-arguments"
+      - name: Verify the installed consumer libraries on glibc 2.17
+        shell: bash
+        run: |
+          package="$RUNNER_TEMP/nilrt-arguments"
+          massdata="$package/lib/libcsm_massdata.x64.so.1"
+          arguments="$package/lib/libcsm_arguments.x64.so.0"
+          bash scripts/check_linux_glibc.sh 2.17 "$massdata" "$arguments"
+          bash scripts/check_linux_runtime_deps.sh "$massdata"
+          readelf -d "$arguments" | grep -E '\(NEEDED\).*\[libcsm_massdata\.x64\.so\.1\]'
+          docker run --rm -v "$package:/candidate:ro" \
+            quay.io/pypa/manylinux2014_x86_64 /opt/python/cp311-cp311/bin/python -c '
+          import ctypes
+          import os
+
+          assert os.confstr("CS_GNU_LIBC_VERSION") == "glibc 2.17"
+          arguments = ctypes.CDLL("/candidate/lib/libcsm_arguments.x64.so.0", mode=os.RTLD_NOW)
+          arguments.csm_arg_convert_massdata_to_argument
+          massdata = ctypes.CDLL("/candidate/lib/libcsm_massdata.x64.so.1", mode=os.RTLD_NOW)
+          massdata.CSM_MassDataGetAbiVersion.restype = ctypes.c_uint32
+          assert massdata.CSM_MassDataGetAbiVersion() == 2
+          print("C-Arguments loaded with the NILRT MassData dependency; MassData ABI version: 2")
+          '
