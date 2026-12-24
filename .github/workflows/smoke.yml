@@ -26,6 +26,11 @@ jobs:
           grep -F 'failed SHA-256 verification' "$RUNNER_TEMP/archive.log"
       - uses: ./setup
         id: nilrt
+      - name: Measure and restore a target-only SDK archive
+        shell: bash
+        env:
+          NILRT_SYSROOT: ${{ steps.nilrt.outputs.sysroot }}
+        run: bash tests/smoke/repack-sysroot.sh "$NILRT_SYSROOT"
       - name: Build and verify C and C++ shared libraries
         shell: bash
         env:
@@ -81,6 +86,11 @@ jobs:
           persist-credentials: false
       - uses: ./setup
         id: nilrt
+      - name: Measure and restore a target-only SDK archive
+        shell: bash
+        env:
+          NILRT_SYSROOT: ${{ steps.nilrt.outputs.sysroot }}
+        run: bash tests/smoke/repack-sysroot.sh "$NILRT_SYSROOT"
       - name: Build both consumers against the same NILRT sysroot
         shell: bash
         env:
