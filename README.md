@@ -1,10 +1,10 @@
 # 构建 NI Linux Real-Time x64 库
 
-本仓库提供两个 GitHub Actions 入口。`setup` 提供通用的 C/C++ 构建工具链；根 Action 保留 CSM MassData 的专用构建和打包流程。二者都使用 Ubuntu 的 GCC 和 NI 2017 SDK 的 x64 目标 sysroot，在解包前校验下载文件的固定 SHA-256。SDK 不随仓库分发。
+`setup` 是 v2 唯一的 GitHub Action 入口，为 C/C++ 项目提供通用的 NI Linux Real-Time (NILRT) x64 构建工具链。它使用 Ubuntu 的 GCC 和 NI 2017 SDK 的 x64 目标 sysroot，在解包前校验下载文件的固定 SHA-256。SDK 不随仓库分发。
 
 ## 通用 C/C++ 入口：`setup`
 
-使用 Ubuntu 24.04 x64 runner，需有 `gcc`、`g++`、`curl`、GNU `tar`、`bzip2` 和 `sha256sum`。下面的构建示例还使用 CMake 和 Ninja。请把 `<commit-sha>` 替换为已包含 `setup` 的完整提交 SHA；`v1` 和 `v1.0.0` 不包含 `setup`。
+使用 Ubuntu 24.04 x64 runner，需有 `gcc`、`g++`、`curl`、GNU `tar`、`bzip2` 和 `sha256sum`。下面的构建示例还使用 CMake 和 Ninja。若需要锁定到不可变引用，可以用发布提交的完整 SHA 替换 `v2`。
 
 ```yaml
 jobs:
@@ -14,7 +14,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
-      - uses: NEVSTOP-LAB/build-nilrt/setup@<commit-sha>
+      - uses: NEVSTOP-LAB/build-nilrt/setup@v2
         id: nilrt
       - name: 构建并安装项目库
         shell: bash
@@ -42,14 +42,8 @@ jobs:
 
 在 Ubuntu 24.04 的 CI 中，C 和 C++ 探针的最高 glibc 符号需求分别为 `GLIBC_2.17` 和 `GLIBC_2.14`。该 C++ 探针需要 `GLIBCXX_3.4`、`GLIBCXX_3.4.20` 和 `CXXABI_1.3`；SDK 提供的最高版本分别是 `GLIBCXX_3.4.20` 和 `CXXABI_1.3.8`。这些是探针的实测结果，不是其他 C++ 项目的兼容性保证。
 
-## 兼容入口：根 Action
+## 从 v1 迁移
 
-根 Action 仍专用于 [CSM MassData](https://github.com/NEVSTOP-LAB/CSM-MassData-Parameter-Support)，需要其 CMake 安装布局和 C ABI。在 Ubuntu 24.04 x64 runner 上先检出 MassData 源码，再调用：
+v2 移除了根 Action，不支持 `NEVSTOP-LAB/build-nilrt@v2`。旧工作流继续引用 `@v1` 或 `@v1.0.0` 时不受影响。
 
-```yaml
-- uses: NEVSTOP-LAB/build-nilrt@v1
-  with:
-    source-directory: core
-```
-
-`source-directory` 相对于调用方工作区，默认为 `core`。根 Action 还需要 CMake、Ninja、binutils 和 Docker，并生成 `package/nilinuxrt64/` 下的两个共享库文件名和 `package/include/` 下的公开头文件；不会上传文件或推送到 Git。若需要不可变引用，使用对应发布提交的完整 SHA。
+[CSM MassData](https://github.com/NEVSTOP-LAB/CSM-MassData-Parameter-Support) 迁移时，改用上面的 `setup@v2`，将示例中的 `cmake -S .` 改为 `cmake -S core`，并按项目需要自行检查、打包和上传产物。`setup` 不接收 `source-directory`，也不再生成旧版 `package/` 布局。
