@@ -9,6 +9,8 @@
 
 ## 快速开始
 
+**正式接入推荐使用 `setup@v2` 和 `verify@v2`（小写 `v2`）**，随 v2 系列接收兼容更新。只有需要锁定具体版本时才用版本标签（例如 `@v2.1.0`）；需要不可变引用或组织策略要求时才用完整提交 SHA。Actions 日志里的 SHA 是本次运行解析到的提交，不需要抄回 workflow 的 `uses:`。
+
 下面的工作流在 Ubuntu 24.04 x64 上构建、安装并检查共享库。将 `cmake -S .` 指向项目的 `CMakeLists.txt` 所在目录，并把 `libraries` 中的示例路径换成实际安装的共享库。
 
 ```yaml
@@ -41,7 +43,7 @@ jobs:
             stage/nilrt/lib/libexample.so
 ```
 
-`v2` 跟随 v2 系列更新。需要固定版本可使用 `@v2.1.0`；需要不可变引用可使用发布提交的完整 SHA。
+维护者先验证具体版本，再将 `v2` 标签移到通过验证的提交。不兼容变更使用新的主版本标签。
 
 ## `setup`：准备工具链
 
@@ -105,7 +107,7 @@ CMake 在目标 sysroot 中查找库、头文件和包，构建用的程序仍�
 
 ## 验证
 
-[本仓库 CI](https://github.com/NEVSTOP-LAB/build-nilrt/actions/workflows/smoke.yml) 验证目标 `.pc` 文件不会被宿主机路径覆盖，用 `std::string` 和异常构建并运行 C++ 探针，并使用固定提交的 MassData 和 C-Arguments 做集成构建。运行时检查在 glibc 2.17 容器里执行，确认 C++ 探针实际加载的是 SDK 的 C++ 运行库。
+[本仓库 CI](https://github.com/NEVSTOP-LAB/build-nilrt/actions/workflows/smoke.yml) 验证目标 `.pc` 文件不会被宿主机路径覆盖，构建 C/C++ 探针，并用同一套 NILRT 工具链构建和链接两个有依赖关系的共享库。在 glibc 2.17 容器中，CI 验证共享库及其依赖能加载，并确认使用 `std::string` 和异常的 C++ 探针实际加载的是 SDK 的 C++ 运行库。下游测试样本不是使用 `setup` 或 `verify` 的前置条件。
 
 | 实测项目 | 结果 |
 |---|---|
