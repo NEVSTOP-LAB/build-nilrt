@@ -68,7 +68,7 @@ jobs:
 
 默认下载 NI 的 [`oecore-i686-core2-64-toolchain-5.0.tar.bz2`](https://download.ni.com/support/softlib/labview/labview_rt/2017/Linux%20Toolchains/win32/oecore-i686-core2-64-toolchain-5.0.tar.bz2)。[CI 日志](https://github.com/NEVSTOP-LAB/build-nilrt/actions/runs/51551949593/job/159325899631) 显示整包约 **247 MiB**；这是压缩包大小，不是 sysroot 解压后的大小。
 
-Action 校验归档的固定 SHA-256，只解压 `sysroots/core2-64-nilrt-linux/`，其中包含目标头文件、链接启动对象、glibc 和 C++ 运行库等。编译使用 Ubuntu 的 GCC/G++，不运行归档里的 Windows 工具。SDK 不随本仓库或 Release 分发。
+Action 校验归档的固定 SHA-256，只解压 `sysroots/core2-64-nilrt-linux/`，其中包含目标头文件、链接启动对象、glibc 和 C++ 运行库等。编译使用 Ubuntu 的 GCC/G++，不运行归档里的 Windows 工具。本公开仓库及其 Release 不分发 SDK。
 
 如果前序步骤已从缓存恢复原始归档，或者自托管 runner 已预置，可跳过本次下载：
 
@@ -80,6 +80,32 @@ Action 校验归档的固定 SHA-256，只解压 `sysroots/core2-64-nilrt-linux/
 ```
 
 本地归档和默认下载使用同一校验值。缓存由调用方填充和管理，Action 不写入或删除调用方提供的归档。
+
+#### 组织内部私有镜像
+
+确认 SDK 许可允许组织内部再分发后，维护者可将未经修改的原始归档作为独立私库的 Release 附件。镜像仅供获授权的组织内部构建使用，禁止转发或另行分发。公开 Action 不检测组织成员身份，也不访问私库；未配置镜像的调用方保留原来的 `setup` 步骤，从 NI 下载。
+
+获授权的内部工作流可用下面的步骤替换原来的 `setup` 步骤。将 `NILRT_SDK_MIRROR_REPO` 设为镜像仓库的 `owner/repo`，`NILRT_SDK_MIRROR_TAG` 设为已发布的固定版本标签，不使用 `latest`。示例从调用方的 Actions secret 读取凭据；凭据只需镜像私库的 `Contents: read` 权限，调用仓库默认的 `GITHUB_TOKEN` 无法读取另一个私库。只在受信任的工作流中使用该凭据。
+
+```yaml
+- name: 从私有镜像下载 NILRT SDK
+  shell: bash
+  env:
+    GH_TOKEN: ${{ secrets.NILRT_SDK_MIRROR_TOKEN }}
+    MIRROR_REPO: ${{ vars.NILRT_SDK_MIRROR_REPO }}
+    MIRROR_TAG: ${{ vars.NILRT_SDK_MIRROR_TAG }}
+  run: |
+    gh release download "${MIRROR_TAG:?Set NILRT_SDK_MIRROR_TAG}" \
+      --repo "${MIRROR_REPO:?Set NILRT_SDK_MIRROR_REPO}" \
+      --pattern 'oecore-i686-core2-64-toolchain-5.0.tar.bz2' \
+      --output "$RUNNER_TEMP/nilrt-2017-sdk.tar.bz2"
+- uses: NEVSTOP-LAB/build-nilrt/setup@v2
+  id: nilrt
+  with:
+    sdk-archive: ${{ runner.temp }}/nilrt-2017-sdk.tar.bz2
+```
+
+镜像下载或校验失败时，工作流会报错，不会自动切换来源。若发现授权、完整性或兼容性问题，维护者应立即停止分发并撤下附件；内部调用方移除镜像下载步骤和 `sdk-archive` 即可切回 NI 官方源。
 
 ### 目标依赖查找
 
