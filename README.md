@@ -51,7 +51,7 @@ jobs:
 
 | 输入 | 必填 | 默认值 | 说明 |
 |---|---|---|---|
-| `sdk-archive` | 否 | 不填时从 NI 下载 | 调用方已准备好的原始 `.tar.bz2`，支持绝对路径或相对于工作区的路径。传入时不联网下载；文件缺失或校验失败会直接报错，不回退到网络。 |
+| `sdk-archive` | 否 | `NILRT_SDK_ARCHIVE`；未设置则从 NI 下载 | 调用方已准备好的原始 `.tar.bz2`，支持绝对路径或相对于工作区的路径。非空时优先于 runner 环境变量。 |
 
 ### 输出
 
@@ -66,11 +66,13 @@ jobs:
 
 ### SDK 下载与复用
 
-默认下载 NI 的 [`oecore-i686-core2-64-toolchain-5.0.tar.bz2`](https://download.ni.com/support/softlib/labview/labview_rt/2017/Linux%20Toolchains/win32/oecore-i686-core2-64-toolchain-5.0.tar.bz2)。[CI 日志](https://github.com/NEVSTOP-LAB/build-nilrt/actions/runs/51551949593/job/159325899631) 显示整包约 **247 MiB**；这是压缩包大小，不是 sysroot 解压后的大小。
+`setup` 优先使用非空的 `sdk-archive` 输入，其次使用 runner 环境变量 `NILRT_SDK_ARCHIVE`。两者都没提供路径时，才从 NI 下载 [`oecore-i686-core2-64-toolchain-5.0.tar.bz2`](https://download.ni.com/support/softlib/labview/labview_rt/2017/Linux%20Toolchains/win32/oecore-i686-core2-64-toolchain-5.0.tar.bz2)。[CI 日志](https://github.com/NEVSTOP-LAB/build-nilrt/actions/runs/51551949593/job/159325899631) 显示整包约 **247 MiB**；这是压缩包大小，不是 sysroot 解压后的大小。
 
 Action 校验归档的固定 SHA-256，只解压 `sysroots/core2-64-nilrt-linux/`，其中包含目标头文件、链接启动对象、glibc 和 C++ 运行库等。编译使用 Ubuntu 的 GCC/G++，不运行归档里的 Windows 工具。本公开仓库及其 Release 不分发 SDK。
 
-如果前序步骤已从缓存恢复原始归档，或者自托管 runner 已预置，可跳过本次下载：
+要在受信任的自托管 runner 上复用预置 SDK，把原始归档放在 runner 用户可读的固定位置，并在 runner 进程的环境中设置 `NILRT_SDK_ARCHIVE` 为文件的绝对路径。这样使用该 runner 的工作流不必逐仓传入 `sdk-archive`。只创建 GitHub Actions 的仓库变量（`vars`）不会自动设置 shell 环境变量；若路径由工作流管理，可通过 `env` 或 `sdk-archive` 传给 Action。
+
+如果前序步骤已从缓存恢复原始归档，可以显式传入路径：
 
 ```yaml
 - uses: NEVSTOP-LAB/build-nilrt/setup@v2
@@ -79,11 +81,11 @@ Action 校验归档的固定 SHA-256，只解压 `sysroots/core2-64-nilrt-linux/
     sdk-archive: .cache/nilrt/oecore-i686-core2-64-toolchain-5.0.tar.bz2
 ```
 
-本地归档和默认下载使用同一校验值。缓存由调用方填充和管理，Action 不写入或删除调用方提供的归档。
+本地归档和默认下载使用同一校验值。选定本地路径后，文件不可读或校验失败会直接报错，不会尝试其他来源。Action 不写入或删除预置或调用方提供的归档。
 
 #### 组织内部私有镜像
 
-确认 SDK 许可允许组织内部再分发后，维护者可将未经修改的原始归档作为独立私库的 Release 附件。镜像仅供获授权的组织内部构建使用，禁止转发或另行分发。公开 Action 不检测组织成员身份，也不访问私库；未配置镜像的调用方保留原来的 `setup` 步骤，从 NI 下载。
+确认 SDK 许可允许组织内部再分发后，维护者可将未经修改的原始归档作为独立私库的 Release 附件。镜像仅供获授权的组织内部构建使用，禁止转发或另行分发。公开 Action 不检测组织成员身份，也不访问私库；未配置镜像或本地路径的调用方保留原来的 `setup` 步骤，从 NI 下载。
 
 获授权的内部工作流可用下面的步骤替换原来的 `setup` 步骤。将 `NILRT_SDK_MIRROR_REPO` 设为镜像仓库的 `owner/repo`，`NILRT_SDK_MIRROR_TAG` 设为已发布的固定版本标签，不使用 `latest`。示例从调用方的 Actions secret 读取凭据；凭据只需镜像私库的 `Contents: read` 权限，调用仓库默认的 `GITHUB_TOKEN` 无法读取另一个私库。只在受信任的工作流中使用该凭据。
 
@@ -105,7 +107,7 @@ Action 校验归档的固定 SHA-256，只解压 `sysroots/core2-64-nilrt-linux/
     sdk-archive: ${{ runner.temp }}/nilrt-2017-sdk.tar.bz2
 ```
 
-镜像下载或校验失败时，工作流会报错，不会自动切换来源。若发现授权、完整性或兼容性问题，维护者应立即停止分发并撤下附件；内部调用方移除镜像下载步骤和 `sdk-archive` 即可切回 NI 官方源。
+镜像下载或校验失败时，工作流会报错，不会自动切换来源。若发现授权、完整性或兼容性问题，维护者应立即停止分发并撤下附件；内部调用方移除镜像下载步骤和指向镜像的本地路径配置，即可恢复到其他已配置的本地来源或 NI 官方源。
 
 ### 目标依赖查找
 

@@ -11,7 +11,8 @@ setup_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 workdir="$(mktemp -d "${RUNNER_TEMP:?RUNNER_TEMP is required}/nilrt-2017.XXXXXXXX")"
 trap 'rm -rf -- "$workdir"' EXIT
 
-sysroot="$(bash "$setup_dir/../scripts/prepare_nilrt_sysroot.sh" "$workdir" "${NILRT_SDK_ARCHIVE:-}")"
+sdk_archive="${NILRT_SDK_ARCHIVE_INPUT:-${NILRT_SDK_ARCHIVE:-}}"
+sysroot="$(bash "$setup_dir/../scripts/prepare_nilrt_sysroot.sh" "$workdir" "$sdk_archive")"
 crt_dir="$sysroot/usr/lib"
 if [[ ! -f "$crt_dir/crti.o" || ! -f "$sysroot/lib/libc.so.6" ]]; then
   echo 'The NILRT sysroot is missing crti.o or libc.so.6.' >&2
