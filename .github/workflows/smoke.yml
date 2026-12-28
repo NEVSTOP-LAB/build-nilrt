@@ -14,16 +14,28 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Reject a corrupt local SDK archive before extraction
+      - name: Check local SDK source precedence and validation
         shell: bash
         run: |
-          archive="$RUNNER_TEMP/invalid SDK.tar.bz2"
-          printf 'invalid\n' > "$archive"
-          if bash scripts/prepare_nilrt_sysroot.sh "$RUNNER_TEMP" "$archive" >"$RUNNER_TEMP/archive.log" 2>&1; then
-            echo 'Unexpectedly accepted a corrupt SDK archive.' >&2
-            exit 1
-          fi
-          grep -F 'failed SHA-256 verification' "$RUNNER_TEMP/archive.log"
+          export NILRT_SDK_ARCHIVE="$RUNNER_TEMP/invalid runner SDK.tar.bz2"
+          printf 'invalid\n' > "$NILRT_SDK_ARCHIVE"
+          missing="$RUNNER_TEMP/missing explicit SDK.tar.bz2"
+          log="$RUNNER_TEMP/archive.log"
+
+          expect_setup_failure() {
+            local input="$1" expected="$2"
+            if NILRT_SDK_ARCHIVE_INPUT="$input" bash setup/setup.sh >"$log" 2>&1; then
+              echo "Setup unexpectedly succeeded; expected: $expected" >&2
+              return 1
+            fi
+            if ! grep -Fx "$expected" "$log"; then
+              cat "$log" >&2
+              return 1
+            fi
+          }
+
+          expect_setup_failure "" "SDK archive failed SHA-256 verification: $NILRT_SDK_ARCHIVE"
+          expect_setup_failure "$missing" "SDK archive is not a readable file: $missing"
       - uses: ./setup
         id: nilrt
       - name: Build and verify C and C++ shared libraries

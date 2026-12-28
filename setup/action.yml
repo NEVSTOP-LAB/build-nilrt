@@ -3,7 +3,7 @@ description: Prepare the verified 2017 NILRT x64 sysroot and a CMake toolchain f
 
 inputs:
   sdk-archive:
-    description: Optional path to an existing NI 2017 SDK archive; the same pinned checksum is required
+    description: Optional path to a verified NI 2017 SDK archive; overrides the runner's NILRT_SDK_ARCHIVE
     required: false
 
 outputs:
@@ -29,5 +29,5 @@ runs:
       working-directory: ${{ github.workspace }}
       env:
         NILRT_SETUP_PATH: ${{ github.action_path }}
-        NILRT_SDK_ARCHIVE: ${{ inputs.sdk-archive }}
+        NILRT_SDK_ARCHIVE_INPUT: ${{ inputs.sdk-archive }}
       run: bash "$NILRT_SETUP_PATH/setup.sh"
